@@ -2,6 +2,7 @@
 
 Run:  streamlit run app/app.py
 """
+import json
 import sys
 from pathlib import Path
 
@@ -15,8 +16,8 @@ sys.path.insert(0, str(ROOT))
 st.set_page_config(page_title="Student Performance Predictor", page_icon="🎓", layout="wide")
 
 st.title("🎓 Student Performance Predictor")
-st.caption("Predict a student's final grade (G3) and pass/fail outcome from social & school attributes — "
-           "trained on the UCI Student Performance dataset (382 students, no prior-grade leakage).")
+st.caption("Explore pass/fail predictions from school and social attributes. "
+           "The UCI sample has 382 matched records. Prior grades are excluded.")
 
 @st.cache_resource
 def load_model():
@@ -37,6 +38,7 @@ with st.sidebar:
     mjob = st.selectbox("Mother's job", ["teacher", "health", "services", "at_home", "other"])
     fjob = st.selectbox("Father's job", ["teacher", "health", "services", "at_home", "other"])
     reason = st.selectbox("Reason to choose school", ["home", "reputation", "course", "other"])
+    guardian = st.selectbox("Guardian", ["mother", "father", "other"])
     traveltime = st.slider("Travel time to school (1=<15min ... 4=>1h)", 1, 4, 2)
     studytime = st.slider("Weekly study time (1=<2h ... 4=>10h)", 1, 4, 2)
     failures = st.slider("Past class failures", 0, 4, 0)
@@ -55,12 +57,12 @@ with st.sidebar:
     walc = st.slider("Weekend alcohol consumption (1=very low, 5=very high)", 1, 5, 2)
     health = st.slider("Current health status (1=very bad, 5=very good)", 1, 5, 3)
     absences = st.slider("Number of school absences", 0, 93, 4)
-    predict = st.button("Predict", type="primary", use_container_width=True)
+    predict = st.button("Predict", type="primary", width="stretch")
 
 row = {
     "school": school, "sex": sex, "age": age, "address": address, "famsize": famsize,
     "Pstatus": pstatus, "Medu": medu, "Fedu": fedu, "Mjob": mjob, "Fjob": fjob,
-    "reason": reason, "traveltime": traveltime, "studytime": studytime, "failures": failures,
+    "reason": reason, "guardian": guardian, "traveltime": traveltime, "studytime": studytime, "failures": failures,
     "schoolsup": schoolsup, "famsup": famsup, "paid": paid, "activities": activities,
     "nursery": nursery, "higher": higher, "internet": internet, "romantic": romantic,
     "famrel": famrel, "freetime": freetime, "goout": goout, "Dalc": dalc, "Walc": walc,
@@ -80,9 +82,11 @@ if predict:
         st.metric("Probability of passing", f"{prob:.1%}")
     st.progress(float(prob))
 
-    if prob > 0.7:
-        st.success("This student profile looks strong — keep it up!")
-    elif prob > 0.4:
-        st.warning("Borderline profile. More study time and fewer absences would help.")
-    else:
-        st.error("At-risk profile — intervention recommended (study time, attendance, support).")
+    counts = json.loads((ROOT / "reports" / "threshold_eval.json").read_text())["default"]
+    missed = counts["missed_fail"]
+    total = missed + counts["detected_fail"]
+    st.info(
+        f"At the default threshold, the model missed {missed} of {total} failures "
+        "in the test set. Use this demo to explore model behavior. "
+        "It cannot tell you what support an individual student needs."
+    )

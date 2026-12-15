@@ -1,83 +1,57 @@
-# 🎓 Student Performance Prediction
+# Student performance prediction
 
-End-to-end machine learning project that predicts a secondary school student's **final grade (G3)** and **pass/fail outcome** using only demographic, social and school-related attributes — with a local Streamlit demo.
+How many failing grades can a model detect without seeing earlier grades? This project compares random forests with linear models on the [UCI Student Performance dataset](https://archive.ics.uci.edu/ml/datasets/student+performance) from Cortez and Silva (2008).
 
-📊 **Dataset:** [UCI Student Performance](https://archive.ics.uci.edu/ml/datasets/student+performance) (Cortez & Silva, 2008) · 382 students who attended both math & Portuguese courses (canonical merge from the original study)
+## What accuracy hides
 
----
+The random forest classified **81.8%** of the 77 test records correctly. It also missed **12 of 16 failures**. Predicting a pass every time would already get 61 of 77 records right.
 
-## Run the Streamlit app locally
+| Failure probability threshold | Failures detected | Failures missed | False alarms |
+| --- | ---: | ---: | ---: |
+| 0.50, default | 4 / 16 | 12 | 2 |
+| 0.35, selected on training folds | 6 / 16 | 10 | 5 |
 
-```bash
-pip install -r requirements.txt
-streamlit run app/app.py
+The [threshold experiment](src/threshold_eval.py) maximized failure-class F1 using five-fold predictions on the training data. The lower threshold caught two more failures and raised three more false alarms. This is a retrospective comparison on a previously inspected split. The results do not establish which interventions would help a student.
+
+[Threshold counts](reports/threshold_eval.json) · [Classification report](reports/classification_report.txt) · [Confusion matrix](images/confusion_matrix.png)
+
+## Run the demo
+
+From the repository root with Python 3.12, start the Streamlit app using the bundled classifier.
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app/app.py
 ```
 
-Input a student profile (study time, absences, family support, alcohol habits…) and get an instant **pass/fail prediction with probability**, plus intervention advice.
+Choose a sample profile in the sidebar and click **Predict**. The app shows the pass/fail prediction and estimated pass probability. Grade regression is a separate experiment in the notebook.
 
-![demo](images/regression_actual_vs_predicted.png)
+## Data and model comparison
 
----
+The [data loader](src/data.py) joins math and Portuguese records on 13 shared attributes, producing 382 matched rows. The target is the rounded mean of the two final grades. A grade of 10 or more counts as a pass. The features exclude both previous grades and use the math record for remaining non-key attributes. Matching on attributes can introduce ambiguity because the files lack a unique shared student ID.
 
-## 📈 Results
+| Classifier | Accuracy | Pass precision | Pass recall | Pass F1 | ROC AUC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random forest | 81.8% | 83.1% | 96.7% | 0.894 | 0.704 |
+| Logistic regression | 76.6% | 80.3% | 93.4% | 0.864 | 0.661 |
 
-### Classification — predict pass/fail (G3 ≥ 10)
+| Grade prediction | R² | RMSE | Mean absolute error |
+| --- | ---: | ---: | ---: |
+| Random forest | 0.34 | 2.77 | 2.03 |
+| Linear regression | 0.09 | 3.26 | 2.45 |
 
-| Model | Accuracy | Pass precision | Pass recall | Pass F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| **Random Forest** | **81.8%** | **83.1%** | **96.7%** | **0.894** | **0.704** |
-| Logistic Regression | 76.6% | 80.3% | 93.4% | 0.864 | 0.661 |
+![Actual and predicted final grades for the random forest](images/regression_actual_vs_predicted.png)
 
-5-fold CV ROC-AUC (Random Forest): **0.68 ± 0.09**
+[Saved metrics](reports/metrics.json) · [Feature importance](images/feature_importance.png) · [Notebook](notebooks/01-eda-and-modeling.ipynb)
 
-![confusion matrix](images/confusion_matrix.png)
+## Reproduce
 
-### Regression — predict final grade G3 *(without prior grades)*
+The [training script](src/models.py) writes fitted models, charts and metrics. The last command reruns the threshold comparison.
 
-| Model | R² | RMSE | MAE |
-|---|---|---|---|
-| **Random Forest** | **0.34** | **2.77** | **2.03** |
-| Linear Regression | 0.09 | 3.26 | 2.45 |
-
-![importance](images/feature_importance.png)
-
-> **Why no G1/G2?** Previous grades are measured *during* the school year, minutes away from the final exam. Including them would leak the answer — we deliberately predict from social/demographic signals only, which is the genuinely hard (and honest) version of this problem.
-
----
-
-## 🧪 Reproducibility
-
-```bash
-# full pipeline: data -> models -> metrics -> plots
+```sh
+python -m unittest discover -s tests
 python src/models.py
-
-# open the full analysis notebook
-jupyter notebook notebooks/01-eda-and-modeling.ipynb
+python -m src.threshold_eval
 ```
-
-### Artifacts
-
-| Path | What |
-|---|---|
-| `src/data.py` | Loading, canonical merge, feature engineering |
-| `src/models.py` | Training + evaluation pipeline (both tasks) |
-| `notebooks/01-eda-and-modeling.ipynb` | Executed EDA & modeling walkthrough |
-| `app/app.py` | Streamlit interactive predictor |
-| `models/` | Serialized best models (joblib) |
-| `reports/metrics.json` | All metrics, machine-readable |
-| `reports/classification_report.txt` | Full classification report |
-| `images/` | Plots used above |
-
----
-
-## Limitations and next experiment
-
-At the default threshold, the random forest flagged 4 of 16 failing students and missed 12. It also flagged 2 of 61 passing students. The 96.7% recall in the table describes the Pass class. The experiment below evaluates the trade-off when the threshold is selected using training data.
-
-### Threshold experiment
-
-Using five-fold out-of-fold predictions on the training split, maximizing Fail-class F1 selected a failure-probability threshold of 0.35. On the original 77-row test split, this caught 6/16 failures with 5 false alarms. The default 0.50 threshold caught 4/16 with 2 false alarms. This is a retrospective comparison on a previously inspected split. Run `python -m src.threshold_eval` from the repository root. [Counts](reports/threshold_eval.json)
-
-## 📚 References
-
-- Cortez, P. & Silva, A. (2008). *Using Data Mining to Predict Secondary School Student Performance*. Proceedings of 5th FUture BUsiness TEChnology Conference.
